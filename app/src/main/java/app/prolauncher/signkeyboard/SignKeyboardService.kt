@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.VibrationEffect
@@ -39,6 +40,7 @@ private var overlayView: HandOverlayView? = null
 private var composingBadge: TextView? = null
 private var langToggleBtn: Button? = null
 private var twoHandModeBtn: Button? = null
+private var ringLightBtn: Button? = null
 private var cameraToggleBtn: Button? = null
 private var cameraContainer: FrameLayout? = null
 private var suggestionRow: LinearLayout? = null
@@ -94,9 +96,15 @@ val twoHandBtn = createSmallActionButton(getTwoHandLabel(), "#059669") {
 val next = !classifier.isTwoHandWordMode()
 classifier.setTwoHandWordMode(next)
 twoHandModeBtn?.text = getTwoHandLabel()
+applyRingLightStyle()
 }
 twoHandModeBtn = twoHandBtn
-val naturalizeBtn = createSmallActionButton("✨ 다듬기", "#0284C7") {
+val lightBtn = createSmallActionButton("💡", "#1E293B") {
+classifier.setRingLightEnabled(!classifier.isRingLightEnabled())
+applyRingLightStyle()
+}
+ringLightBtn = lightBtn
+val naturalizeBtn = createSmallActionButton("✨", "#0284C7") {
 naturalizeCurrentFieldText()
 }
 val camBtn = createSmallActionButton("📷 ON", "#1E293B") {
@@ -125,6 +133,7 @@ imm.showInputMethodPicker()
 topBar.addView(badgeView)
 topBar.addView(langBtn)
 topBar.addView(twoHandBtn)
+topBar.addView(lightBtn)
 topBar.addView(naturalizeBtn)
 topBar.addView(camBtn)
 topBar.addView(bridgeBtn)
@@ -135,7 +144,7 @@ layoutParams = LinearLayout.LayoutParams(
 ViewGroup.LayoutParams.MATCH_PARENT,
 dp(155)
 ).apply { bottomMargin = dp(4) }
-setBackgroundColor(Color.parseColor("#1E293B"))
+background = roundedBg("#1E293B", 10f, "#334155", 1)
 }
 val pv = PreviewView(this).apply {
 layoutParams = FrameLayout.LayoutParams(
@@ -156,6 +165,7 @@ camFrame.addView(ov)
 previewView = pv
 overlayView = ov
 cameraContainer = camFrame
+applyRingLightStyle()
 root.addView(camFrame)
 val suggestionScroll = HorizontalScrollView(this).apply {
 isHorizontalScrollBarEnabled = false
@@ -304,7 +314,7 @@ text = "💡 $word"
 setTextColor(Color.parseColor("#FEF08A"))
 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
 setPadding(dp(10), dp(4), dp(10), dp(4))
-setBackgroundColor(Color.parseColor("#1E3A8A"))
+background = roundedBg("#1E3A8A", 14f, "#38BDF8", 1)
 layoutParams = LinearLayout.LayoutParams(
 ViewGroup.LayoutParams.WRAP_CONTENT,
 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -331,7 +341,7 @@ text = shortTitle
 setTextColor(Color.parseColor("#E2E8F0"))
 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
 setPadding(dp(10), dp(5), dp(10), dp(5))
-setBackgroundColor(Color.parseColor("#1E293B"))
+background = roundedBg("#1E293B", 10f, "#334155", 1)
 layoutParams = LinearLayout.LayoutParams(
 ViewGroup.LayoutParams.WRAP_CONTENT,
 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -373,6 +383,7 @@ lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
 lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 langToggleBtn?.text = getLangLabel()
 twoHandModeBtn?.text = getTwoHandLabel()
+applyRingLightStyle()
 rebuildCategoryTabs()
 populateCategoryPhrases(selectedCategoryIdx)
 rebuildKeypad()
@@ -500,7 +511,7 @@ isAllCaps = false
 setTextColor(Color.WHITE)
 setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
 setPadding(dp(5), dp(2), dp(5), dp(2))
-setBackgroundColor(Color.parseColor(bgHex))
+background = roundedBg(bgHex, 8f)
 layoutParams = LinearLayout.LayoutParams(
 ViewGroup.LayoutParams.WRAP_CONTENT,
 dp(29)
@@ -530,5 +541,23 @@ TypedValue.COMPLEX_UNIT_DIP,
 value.toFloat(),
 resources.displayMetrics
 ).toInt()
+}
+
+private fun applyRingLightStyle() {
+val enabled = classifier.isRingLightEnabled()
+val frame = cameraContainer
+if (frame != null) {
+if (enabled) { frame.background = roundedBg("#FFFFFF", 12f, "#FEF08A", 2); frame.setPadding(dp(8), dp(8), dp(8), dp(8)) }
+else { frame.background = roundedBg("#1E293B", 10f, "#334155", 1); frame.setPadding(dp(2), dp(2), dp(2), dp(2)) }
+}
+ringLightBtn?.background = if (enabled) roundedBg("#D97706", 8f, "#FEF08A", 1) else roundedBg("#1E293B", 8f, "#334155", 1)
+}
+private fun roundedBg(fillHex: String, radiusDp: Float, strokeHex: String? = null, strokeWidthDp: Int = 0): GradientDrawable {
+return GradientDrawable().apply {
+shape = GradientDrawable.RECTANGLE
+cornerRadius = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, radiusDp, resources.displayMetrics)
+setColor(Color.parseColor(fillHex))
+if (strokeHex != null && strokeWidthDp > 0) setStroke(dp(strokeWidthDp), Color.parseColor(strokeHex))
+}
 }
 }

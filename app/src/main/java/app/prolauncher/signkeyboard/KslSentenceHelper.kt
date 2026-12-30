@@ -185,4 +185,26 @@ else -> result
 }
 return "$result "
 }
+
+fun getContextualReplies(heardText: String, isAslMode: Boolean): List<String> {
+val clean = heardText.trim().lowercase()
+if (isAslMode) {
+return when {
+clean.contains("name") || clean.contains("id") -> listOf("Here is my ID.", "Please write it down.", "One moment, please.", "Yes, that is me.")
+clean.contains("pain") || clean.contains("hurt") || clean.contains("fever") -> listOf("It hurts right here.", "Started yesterday.", "I have a fever.", "Please write dosage.")
+clean.contains("card") || clean.contains("pay") || clean.contains("receipt") -> listOf("I will pay by card.", "Receipt, please.", "No bag needed.", "Thank you!")
+clean.contains("wait") || clean.contains("turn") -> listOf("Please wave when ready.", "I will wait here.", "How long is the wait?", "Thank you!")
+else -> listOf("Yes, I understand.", "Please speak slowly or write.", "One moment, please.", "Thank you!")
+}
+}
+return when {
+clean.contains("성함") || clean.contains("이름") || clean.contains("신분증") || clean.contains("주민") -> listOf("신분증 여기 있습니다.", "네, 본인 맞습니다.", "글씨로 적어드릴게요.", "잠시만 기다려주세요.")
+clean.contains("아프") || clean.contains("불편") || clean.contains("증상") || clean.contains("열") || clean.contains("통증") -> listOf("어제부터 열이 나고 아픕니다.", "여기가 가장 아픕니다.", "복용 중인 약이 있습니다.", "복약 방법을 적어주세요.")
+clean.contains("결제") || clean.contains("카드") || clean.contains("현금") || clean.contains("영수증") -> listOf("카드로 결제할게요.", "영수증 부탁드립니다.", "봉투는 괜찮습니다.", "감사합니다!")
+clean.contains("대기") || clean.contains("기다리") || clean.contains("차례") || clean.contains("호명") -> listOf("제 차례에 손짓으로 알려주세요.", "여기서 기다리겠습니다.", "얼마나 걸릴까요?", "감사합니다.")
+clean.contains("전화") || clean.contains("번호") || clean.contains("연락") || clean.contains("인증") -> listOf("문자(SMS)로 연락 부탁드립니다.", "ARS 대신 문자인증 부탁드려요.", "번호를 적어드릴게요.", "네, 확인했습니다.")
+clean.contains("서명") || clean.contains("사인") || clean.contains("작성") -> listOf("서명할 곳을 가리켜 주세요.", "네, 작성하겠습니다.", "천천히 확인해 볼게요.", "완료했습니다.")
+else -> listOf("네, 이해했습니다.", "다시 한 번 천천히 말씀해 주세요.", "글씨로 적어주실 수 있나요?", "감사합니다!")
+}
+}
 }

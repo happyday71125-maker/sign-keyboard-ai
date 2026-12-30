@@ -1,9 +1,13 @@
 package app.prolauncher.signkeyboard
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognitionListener
@@ -16,11 +20,13 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.view.PreviewView
 import androidx.core.app.ActivityCompat
@@ -42,6 +48,9 @@ private var sttCaptionText: TextView? = null
 private var sttListenBtn: Button? = null
 private var langBtn: Button? = null
 private var twoHandBtn: Button? = null
+private var ringLightToggleBtn: Button? = null
+private var cameraBox: FrameLayout? = null
+private var sttQuickReplyRow: LinearLayout? = null
 private var isPracticeComposing = false
 private var isBillboardFlipped = false
 private var isListeningStt = false
@@ -57,7 +66,7 @@ orientation = LinearLayout.VERTICAL
 setPadding(dp(16), dp(18), dp(16), dp(32))
 }
 val title = TextView(this).apply {
-text = "🤟 수어 키보드 AI v3.0 (한·영 / 한손·양손 통합)"
+text = "수어 키보드 AI v3.1 (한·영 / 한손·양손 통합)"
 setTextColor(Color.WHITE)
 setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
 typeface = Typeface.DEFAULT_BOLD
@@ -68,7 +77,9 @@ setTextColor(Color.parseColor("#94A3B8"))
 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
 setPadding(0, dp(4), 0, dp(12))
 }
-container.addView(title)
+val headerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+val iconView = ImageView(this).apply { setImageResource(R.mipmap.ic_launcher); layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) } }
+headerRow.addView(iconView); headerRow.addView(title); container.addView(headerRow)
 container.addView(subtitle)
 val stepRow = LinearLayout(this).apply {
 orientation = LinearLayout.HORIZONTAL
@@ -110,11 +121,14 @@ langBtn = lBtn
 val thBtn = createActionButton(getTwoHandModeTitle(), "#059669") {
 val next = !classifier.isTwoHandWordMode()
 classifier.setTwoHandWordMode(next)
-twoHandBtn?.text = getTwoHandModeTitle()
+twoHandBtn?.text = getTwoHandModeTitle(); applyRingLightMode()
 }
 twoHandBtn = thBtn
-modeRow.addView(lBtn)
-modeRow.addView(thBtn)
+val rBtn = createActionButton(getRingLightTitle(), "#334155") {
+classifier.setRingLightEnabled(!classifier.isRingLightEnabled()); applyRingLightMode()
+}
+ringLightToggleBtn = rBtn
+modeRow.addView(lBtn); modeRow.addView(thBtn); modeRow.addView(rBtn)
 container.addView(modeRow)
 val bridgeHeader = TextView(this).apply {
 text = "🗣️ 대면 필담 전광판 & 상대방 음성 실시간 자막 (한/영 자동 연동)"
@@ -126,7 +140,7 @@ setPadding(0, dp(2), 0, dp(6))
 container.addView(bridgeHeader)
 val bCard = LinearLayout(this).apply {
 orientation = LinearLayout.VERTICAL
-setBackgroundColor(Color.parseColor("#1E3A8A"))
+background = roundedBg("#1E3A8A", 14f, "#38BDF8", 1)
 setPadding(dp(14), dp(14), dp(14), dp(14))
 layoutParams = LinearLayout.LayoutParams(
 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -173,7 +187,7 @@ text = "💬 상대방 음성 자막: (KSL 모드 시 한국어, ASL 모드 시 
 setTextColor(Color.parseColor("#A7F3D0"))
 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
 typeface = Typeface.DEFAULT_BOLD
-setBackgroundColor(Color.parseColor("#064E3B"))
+background = roundedBg("#064E3B", 12f, "#10B981", 1)
 setPadding(dp(12), dp(10), dp(12), dp(10))
 layoutParams = LinearLayout.LayoutParams(
 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -182,12 +196,15 @@ LinearLayout.LayoutParams.WRAP_CONTENT
 }
 sttCaptionText = captionView
 container.addView(captionView)
+val replyScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) } }
+val rRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+sttQuickReplyRow = rRow; replyScroll.addView(rRow); container.addView(replyScroll); refreshSttQuickReplies("")
 val camBox = FrameLayout(this).apply {
 layoutParams = LinearLayout.LayoutParams(
 LinearLayout.LayoutParams.MATCH_PARENT,
 dp(230)
 ).apply { bottomMargin = dp(8) }
-setBackgroundColor(Color.parseColor("#1E293B"))
+background = roundedBg("#1E293B", 10f, "#334155", 1)
 }
 val pv = PreviewView(this).apply {
 layoutParams = FrameLayout.LayoutParams(
@@ -206,7 +223,7 @@ camBox.addView(pv)
 camBox.addView(ov)
 previewView = pv
 overlayView = ov
-container.addView(camBox)
+cameraBox = camBox; applyRingLightMode(); container.addView(camBox)
 val statView = TextView(this).apply {
 text = "현재 인식 상태: 한손/양손 대기 중"
 setTextColor(Color.parseColor("#38BDF8"))
@@ -220,7 +237,7 @@ hint = "한손 지문자(한글 24자 / 영어 A~Z) 또는 양손 공식 수어�
 setHintTextColor(Color.parseColor("#64748B"))
 setTextColor(Color.WHITE)
 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-setBackgroundColor(Color.parseColor("#1E293B"))
+background = roundedBg("#1E293B", 10f, "#334155", 1)
 setPadding(dp(12), dp(12), dp(12), dp(12))
 minLines = 2
 }
@@ -283,7 +300,7 @@ val macroInput = EditText(this).apply {
 hint = "현재 한손 또는 양손 수어로 입력할 단어/문장 (예: 반갑습니다 / Nice to meet you)"
 setHintTextColor(Color.parseColor("#64748B"))
 setTextColor(Color.WHITE)
-setBackgroundColor(Color.parseColor("#1E293B"))
+background = roundedBg("#1E293B", 10f, "#334155", 1)
 setPadding(dp(10), dp(10), dp(10), dp(10))
 }
 val recordBtn = Button(this).apply {
@@ -320,7 +337,14 @@ refreshMacroList()
 container.addView(macroTitle)
 container.addView(macroInput)
 container.addView(recordBtn)
-container.addView(macroView)
+val backupRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6); bottomMargin = dp(6) } }
+backupRow.addView(createActionButton("📤 사전 백업(복사)", "#334155") {
+val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+cm.setPrimaryClip(ClipData.newPlainText("SignKeyboardMacros", classifier.exportCustomMacrosJson()))
+Toast.makeText(this, "커스텀 수어 ${classifier.getCustomMacros().size}개 JSON 복사 완료!", Toast.LENGTH_SHORT).show()
+})
+backupRow.addView(createActionButton("📥 사전 불러오기", "#334155") { showImportMacrosDialog() })
+container.addView(backupRow); container.addView(macroView)
 val guideTitle = TextView(this).apply {
 text = "📖 한손·양손 & 한국수어(KSL)·미국수어(ASL) 지원 안내"
 setTextColor(Color.WHITE)
@@ -401,14 +425,14 @@ sttListenBtn?.text = "🎙️ 상대방 음성 자막 켜기"
 override fun onResults(results: Bundle?) {
 val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
 if (!matches.isNullOrEmpty()) {
-sttCaptionText?.text = "💬 상대방 말씀: \"${matches[0]}\""
+sttCaptionText?.text = "💬 상대방 말씀: \"${matches[0]}\""; refreshSttQuickReplies(matches[0])
 overlayView?.triggerVisualFlash("💬 음성 자막 수신")
 }
 }
 override fun onPartialResults(partialResults: Bundle?) {
 val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
 if (!partial.isNullOrEmpty()) {
-sttCaptionText?.text = "💬 실시간 자막: ${partial[0]}..."
+sttCaptionText?.text = "💬 실시간 자막: ${partial[0]}..."; refreshSttQuickReplies(partial[0])
 }
 }
 override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -439,7 +463,7 @@ sttListenBtn?.text = "🎙️ 상대방 음성 자막 켜기"
 override fun onResume() {
 super.onResume()
 langBtn?.text = getLangModeTitle()
-twoHandBtn?.text = getTwoHandModeTitle()
+twoHandBtn?.text = getTwoHandModeTitle(); applyRingLightMode()
 if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
 == PackageManager.PERMISSION_GRANTED
 ) {
@@ -451,6 +475,7 @@ ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 100
 override fun onPause() {
 cameraController?.stop()
 stopSpeechToText()
+val lp = window.attributes; lp.screenBrightness = -1.0f; window.attributes = lp
 super.onPause()
 }
 override fun onDestroy() {
@@ -526,7 +551,7 @@ text = label
 isAllCaps = false
 setTextColor(Color.WHITE)
 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-setBackgroundColor(Color.parseColor("#1E293B"))
+background = roundedBg("#1E293B", 10f, "#334155", 1)
 gravity = Gravity.CENTER
 layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
 marginEnd = dp(5)
@@ -540,7 +565,7 @@ text = label
 isAllCaps = false
 setTextColor(Color.WHITE)
 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-setBackgroundColor(Color.parseColor(bgHex))
+background = roundedBg(bgHex, 10f)
 gravity = Gravity.CENTER
 layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
 marginEnd = dp(6)
@@ -554,5 +579,47 @@ TypedValue.COMPLEX_UNIT_DIP,
 value.toFloat(),
 resources.displayMetrics
 ).toInt()
+}
+
+private fun getRingLightTitle(): String = if (classifier.isRingLightEnabled()) "💡 조명 ON" else "💡 조명 OFF"
+private fun applyRingLightMode() {
+val enabled = classifier.isRingLightEnabled()
+val box = cameraBox
+if (box != null) {
+if (enabled) { box.background = roundedBg("#FFFFFF", 14f, "#FEF08A", 2); box.setPadding(dp(10), dp(10), dp(10), dp(10)) }
+else { box.background = roundedBg("#1E293B", 12f, "#334155", 1); box.setPadding(dp(2), dp(2), dp(2), dp(2)) }
+}
+val lp = window.attributes; lp.screenBrightness = if (enabled) 1.0f else -1.0f; window.attributes = lp
+ringLightToggleBtn?.text = getRingLightTitle()
+ringLightToggleBtn?.background = if (enabled) roundedBg("#D97706", 10f, "#FEF08A", 1) else roundedBg("#334155", 10f, "#475569", 1)
+}
+private fun refreshSttQuickReplies(heardText: String) {
+val row = sttQuickReplyRow ?: return; row.removeAllViews()
+for (reply in KslSentenceHelper.getContextualReplies(heardText, classifier.isAslMode())) {
+val chip = TextView(this).apply {
+text = "⚡ $reply"; setTextColor(Color.parseColor("#FEF08A")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); typeface = Typeface.DEFAULT_BOLD
+setPadding(dp(12), dp(7), dp(12), dp(7)); background = roundedBg("#1E3A8A", 16f, "#38BDF8", 1)
+layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
+setOnClickListener { billboardText?.text = reply; practiceEdit?.setText(reply); practiceEdit?.setSelection(reply.length); overlayView?.triggerVisualFlash("⚡ 전광판 답장") }
+}
+row.addView(chip)
+}
+}
+private fun showImportMacrosDialog() {
+val input = EditText(this).apply { hint = "백업한 JSON 텍스트를 붙여넣으세요"; minLines = 4; setPadding(dp(12), dp(10), dp(12), dp(10)) }
+AlertDialog.Builder(this).setTitle("📥 커스텀 수어 사전 불러오기").setView(input)
+.setPositiveButton("불러오기") { _, _ ->
+val c = classifier.importCustomMacrosJson(input.text?.toString() ?: "")
+if (c > 0) { refreshMacroList(); Toast.makeText(this, "커스텀 수어 ${c}개 불러오기 완료!", Toast.LENGTH_SHORT).show() }
+else Toast.makeText(this, "유효한 JSON 수어 데이터가 없습니다.", Toast.LENGTH_SHORT).show()
+}.setNegativeButton("취소", null).show()
+}
+private fun roundedBg(fillHex: String, radiusDp: Float, strokeHex: String? = null, strokeWidthDp: Int = 0): GradientDrawable {
+return GradientDrawable().apply {
+shape = GradientDrawable.RECTANGLE
+cornerRadius = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, radiusDp, resources.displayMetrics)
+setColor(Color.parseColor(fillHex))
+if (strokeHex != null && strokeWidthDp > 0) setStroke(dp(strokeWidthDp), Color.parseColor(strokeHex))
+}
 }
 }

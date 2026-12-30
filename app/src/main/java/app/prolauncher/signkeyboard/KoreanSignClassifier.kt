@@ -72,6 +72,37 @@ fun setPinchCommitMode(enabled: Boolean) {
 prefs.edit().putBoolean("pinch_commit_mode", enabled).apply()
 }
 fun getCustomMacros(): List<CustomSignMacro> = customMacros.toList()
+fun isRingLightEnabled(): Boolean = prefs.getBoolean("ring_light_enabled", false)
+fun setRingLightEnabled(enabled: Boolean) { prefs.edit().putBoolean("ring_light_enabled", enabled).apply() }
+fun exportCustomMacrosJson(): String {
+val arr = JSONArray()
+for (m in customMacros) {
+val obj = JSONObject()
+obj.put("name", m.name); obj.put("outputText", m.outputText); obj.put("isTwoHand", m.isTwoHand)
+val vecArr = JSONArray(); m.vector.forEach { vecArr.put(it.toDouble()) }; obj.put("vector", vecArr); arr.put(obj)
+}
+return arr.toString()
+}
+fun importCustomMacrosJson(rawJson: String): Int {
+val trimmed = rawJson.trim(); if (trimmed.isEmpty()) return 0
+return try {
+val arr = JSONArray(trimmed); var imported = 0
+for (i in 0 until arr.length()) {
+val obj = arr.optJSONObject(i) ?: continue
+val name = obj.optString("name", "").trim()
+val outputText = obj.optString("outputText", "$name ")
+val isTwoHand = obj.optBoolean("isTwoHand", false)
+val vecArr = obj.optJSONArray("vector") ?: continue
+if (name.isEmpty() || vecArr.length() == 0) continue
+val vec = FloatArray(vecArr.length()) { idx -> vecArr.optDouble(idx, 0.0).toFloat() }
+customMacros.removeAll { it.name == name }
+customMacros.add(CustomSignMacro(name, outputText, isTwoHand, vec))
+imported++
+}
+if (imported > 0) saveCustomMacros()
+imported
+} catch (_: Exception) { -1 }
+}
 fun addCustomMacro(name: String, outputText: String, isTwoHand: Boolean, vector: FloatArray) {
 customMacros.removeAll { it.name == name }
 customMacros.add(CustomSignMacro(name, outputText, isTwoHand, vector))
